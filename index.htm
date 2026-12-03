@@ -24,6 +24,7 @@ h1,h2,h3{margin:0 0 7px;color:#b0144e}h3{font-size:15px}
 .opt i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #0005;margin-right:4px}
 .opt.sel{border-color:#e91e63;background:#ffe3ee;font-weight:700}.opt:disabled{opacity:.4}
 .mute{color:#8a6a5c;font-size:13px}
+.statsgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}.stat{background:#fff;border:2px solid #171217;border-radius:10px;padding:9px}.stat b{display:block;color:#b0144e;font-size:18px}.achievement{background:#fff;border:2px solid #d9b8c5;border-radius:10px;padding:8px;margin:5px 0}.achievement.done{border-color:#3d9142;background:#f0fff0}
 .modal{position:fixed;inset:0;background:#140c12cc;display:flex;align-items:center;justify-content:center;padding:12px;z-index:9}
 .box{background:#fff8f2;border:4px solid #171217;border-radius:20px;padding:16px;max-width:520px;width:100%;max-height:94vh;overflow:auto;line-height:1.5}
 .say{display:flex;gap:10px;align-items:flex-start}
@@ -58,15 +59,15 @@ const CAST={
 const TR={normal:'tranquilo(a)',pressa:'com pressa',chato:'exigente',generoso:'gorjeta em dobro',critico:'afeta a reputação'};
 
 /* ===== receitas ===== */
-const P={base:[['bau','Baunilha','#f6d98b',1],['cho','Chocolate','#6b3a1e',1],['cen','Cenoura','#f09a3e',2],['red','Red velvet','#b3253b',9]],
- fill:[['bri','Brigadeiro','#4a2512',1],['mor','Morango','#e8486b',1],['dol','Doce de leite','#c98a3a',3],['nin','Leite ninho','#fff0c2',10]],
- cover:[['chan','Chantilly','#fffaf0',1],['gla','Glacê rosa','#ff9ec7',1],['gan','Ganache','#3b1d10',4],['pis','Pistache','#a9c46c',12]],
- top:[['che','Cereja','#d5173a',1],['gra','Granulado','#7b4bd1',1],['vel','Vela','#ffd23f',2],['flo','Flor','#ff77b0',5],['cor','Coração','#e91e63',15]]};
+const P={base:[['bau','Baunilha','#f6d98b',1],['cho','Chocolate','#6b3a1e',1],['cen','Cenoura','#f09a3e',2],['red','Red velvet','#b3253b',9],['lim','Limão','#d7e86b',22]],
+ fill:[['bri','Brigadeiro','#4a2512',1],['mor','Morango','#e8486b',1],['dol','Doce de leite','#c98a3a',3],['nin','Leite ninho','#fff0c2',10],['choB','Chocolate branco','#f4e8d2',23]],
+ cover:[['chan','Chantilly','#fffaf0',1],['gla','Glacê rosa','#ff9ec7',1],['gan','Ganache','#3b1d10',4],['pis','Pistache','#a9c46c',12],['car','Caramelo','#c77b32',24]],
+ top:[['che','Cereja','#d5173a',1],['gra','Granulado','#7b4bd1',1],['vel','Vela','#ffd23f',2],['flo','Flor','#ff77b0',5],['cor','Coração','#e91e63',15],['mac','Macaron','#9c7bc8',25]]};
 const LAB={base:'Massa',fill:'Recheio',cover:'Cobertura',top:'Enfeite'},KEYS=Object.keys(LAB);
 const ALL={};KEYS.forEach(k=>P[k].forEach(([id,n,c,d])=>ALL[id]={id,n,c,d,k}));
 const SPECIAL={7:{base:'cen',fill:'dol',cover:'gan',top:'flo'},14:{base:'red',fill:'nin',cover:'pis',top:'flo'},21:{base:'red',fill:'dol',cover:'gan',top:'cor'}};
 
-/* ===== melhorias (cada compra encarece todas) ===== */
+/* ===== melhorias e balanceamento de preços ===== */
 const UPS=[
  ['forno','Forno melhor','assa mais rápido',3,180],['boca','Forno extra','+1 massa assando',2,260],
  ['prat','Prateleira','+2 lugares para massas',2,130],['balc','Mais um lugar no balcão','+1 cliente por vez',1,300],
@@ -75,13 +76,14 @@ const UPS=[
  ['luz','Luminárias','adeus lâmpada piscando',1,110],['placa','Placa nova','“Confeitaria do Meu Bem”, mais clientes',1,220],
  ['flor','Plantas e flores','a reputação sobe mais',1,100],['gab','Ajudante Gabriel','entrega os bolos para você',3,320]];
 
-const fresh=()=>({day:1,coins:120,rep:3,strikes:0,stock:Object.fromEntries(Object.keys(ALL).map(i=>[i,6])),up:Object.fromEntries(UPS.map(u=>[u[0],0])),bought:0,served:0});
+const fresh=()=>({day:1,coins:140,rep:3,strikes:0,stock:Object.fromEntries(Object.keys(ALL).map(i=>[i,6])),up:Object.fromEntries(UPS.map(u=>[u[0],0])),bought:0,served:0,totalEarn:0,daysPlayed:0,lost:0,bestDay:0,achievements:[]});
 let S=fresh(),D=null,paused=true,clockT=0;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.up)return j}catch(e){}return null};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));if(D&&!D.over)localStorage.setItem(KEY+'_day',JSON.stringify({day:S.day,D}));else localStorage.removeItem(KEY+'_day')}catch(e){}};
+const load=()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.up){j.totalEarn??=0;j.daysPlayed??=0;j.lost??=0;j.bestDay??=0;j.achievements??=[];j.stock??={};Object.keys(ALL).forEach(k=>j.stock[k]??=6);UPS.forEach(u=>j.up[u[0]]??=0);j.coins??=0;j.served??=0;j.bought??=0;return j}}catch(e){}return null};
+const loadDay=()=>{try{const j=JSON.parse(localStorage.getItem(KEY+'_day'));return j&&j.D&&j.day===S.day?j.D:null}catch(e){return null}};
 let snap=null;
-const price=u=>Math.round(u[4]*(1+.55*S.up[u[0]])*(1+.12*S.bought)/5)*5;
-const rent=()=>30+10*Math.min(S.day,21);
+const price=u=>Math.round(u[4]*(1+.28*S.up[u[0]])/5)*5;
+const rent=()=>25+7*Math.min(S.day,21);
 const unlocked=k=>P[k].filter(o=>o[3]<=S.day).map(o=>ALL[o[0]]);
 const chapter=()=>S.day<=7?'Cap. 1: A carta da Vovó':S.day<=14?'Cap. 2: A receita roubada':S.day<=21?'Cap. 3: O grande concurso':'Modo livre';
 const DAYLEN=90;
@@ -136,14 +138,14 @@ const BOOK=()=>{const d=S.day,r=[];
 function title(){D=null;paused=true;app.innerHTML='';const s=load();
  app.append(el('div',{class:'panel',style:'text-align:center'},[el('h1',{},'Confeitaria do Meu Bem'),el('div',{class:'stage'},['anthony','ela','gab','isaac'].map(k=>el('img',{src:SRC[k],alt:k,style:'height:170px;max-width:24%;object-fit:contain'}))),
   el('p',{},'Asse, monte e entregue. Reforme a loja da Vovó dia após dia.'),
-  el('div',{class:'acts',style:'justify-content:center'},[s?btn('Continuar (dia '+s.day+')','green',()=>{S=s;startDay()}):null,btn(s?'Novo jogo':'Jogar','',()=>{S=fresh();startDay()})])]));}
+  el('div',{class:'acts',style:'justify-content:center'},[s?btn('Continuar (dia '+s.day+')','green',()=>{S=s;const saved=loadDay();if(saved){D=saved;if(D.gab&&D.gab.state!=='idle')D.gab.spot=D.spots[D.gab.i];snap=JSON.stringify(S);stageUI();render();paused=false;}else startDay()}):null,btn(s?'Novo jogo':'Jogar','',()=>{S=fresh();startDay()})])]));}
 
 function startDay(){
  for(const i in ALL)if(ALL[i].d<=S.day)S.stock[i]=Math.max(S.stock[i],4);
  const sp=SPECIAL[S.day];if(sp)Object.values(sp).forEach(i=>S.stock[i]=Math.max(S.stock[i],5));
  save();snap=JSON.stringify(S);
  D={t:0,next:1.5,spots:Array(3+S.up.balc).fill(null),oven:Array(1+S.up.boca).fill(null),rack:[],build:{},earn:0,served:0,lost:0,special:false,spawned:false,
-   gab:{x:735,y:505,state:'idle'},her:{x:255},fx:[]};
+   gab:{x:735,y:505,state:'idle'},her:{x:255},fx:[],saveTick:0};
  stageUI();render();
  if(STORY[S.day])dialog(STORY[S.day]);else paused=false;}
 
@@ -155,14 +157,14 @@ function stageUI(){app.innerHTML='';
 const ready=()=>D.build.rack!=null&&D.build.fill&&D.build.cover&&D.build.top;
 function hud(){const h=$('#hud');if(!h)return;const k=[S.day,S.coins,S.rep.toFixed(1),S.strikes,paused].join();if(h.dataset.k===k)return;h.dataset.k=k;h.innerHTML='';
  const r=Math.round(S.rep);h.append(el('span',{},'Dia '+S.day+' · '+chapter()),el('span',{},'🪙 '+S.coins),el('span',{},'★'.repeat(r)+'☆'.repeat(5-r)),el('span',{},'Avisos '+S.strikes+'/2'),
- el('span',{},[btn('Caderno','soft sm',BOOK),' ',btn('Pausa','soft sm',()=>modal([el('h2',{},'Jogo pausado')],[['Menu','soft',title],['Voltar','green']]))]));}
+ el('span',{},[btn('Caderno','soft sm',BOOK),' ',btn('Estatísticas','soft sm',showStats),' ',btn('Pausa','soft sm',()=>modal([el('h2',{},'Jogo pausado')],[['Menu','soft',title],['Voltar','green']]))]));}
 function render(){if(!D||!$('#orders'))return;hud();
  const o=$('#orders');o.innerHTML='';
  D.spots.forEach((c,i)=>{if(!c||c.leaving)return;const w=CAST[c.who];
   const card=el('div',{class:'ord'+(c.special?' sp':'')},[el('b',{},w.n+' (lugar '+(i+1)+')'),el('span',{class:'mute'},c.special?'BOLO SECRETO!':TR[w.tr]),
    ...KEYS.map(k=>{const q=c.order[k];return el('div',{},LAB[k]+': '+(q.t==='any'?'qualquer':(q.t==='not'?'SEM ':'')+ALL[q.id].n))}),el('div',{class:'bar'},el('i',{id:'pat'+i}))]);
   if(c.coming)card.append(el('b',{},'Gabriel está levando…'));
-  else{card.append(btn('Entregar','green sm',()=>deliver(i),!ready()));
+  else{if(!c.talked)card.append(btn('Conversar','soft sm',()=>talk(i)));card.append(btn('Entregar','green sm',()=>deliver(i),!ready()));
    if(S.up.gab)card.append(btn('Chamar Gabriel','gab sm',()=>callGab(i),!ready()||D.gab.state!=='idle'));}
   o.append(card);});
  if(!o.children.length)o.append(el('div',{class:'ord'},'Esperando clientes…'));
@@ -180,7 +182,18 @@ function chip(a,sel,f,dis,noCount){return el('button',{class:'opt'+(sel?' sel':'
 const rackMax=()=>3+2*S.up.prat;
 
 /* ===== clientes ===== */
-function genOrder(){const o={};KEYS.forEach(k=>{const p=rnd(unlocked(k)),r=Math.random();o[k]=S.day>=4&&r<.15?{t:'any'}:S.day>=6&&r<.28?{t:'not',id:p.id}:{t:'is',id:p.id};});
+ /* ===== estatísticas, conversas e conquistas ===== */
+ const ACH=[['first','Primeira fornada','Entregue seu primeiro bolo.',()=>S.served>=1],['ten','Mão na massa','Entregue 10 bolos.',()=>S.served>=10],['fifty','Mestre confeiteira','Entregue 50 bolos.',()=>S.served>=50],['perfect','Perfeição','Alcance 5 estrelas de reputação.',()=>S.rep>=4.95],['rich','Caixa cheio','Tenha 500 moedas ao mesmo tempo.',()=>S.coins>=500],['free','Além da história','Chegue ao modo livre.',()=>S.day>21],['decor','Loja acolhedora','Compre 5 melhorias.',()=>S.bought>=5]];
+ function checkAchievements(){S.achievements??=[];ACH.forEach(([id])=>{if(!S.achievements.includes(id)&&ACH.find(a=>a[0]===id)[3]())S.achievements.push(id)});}
+ function showStats(){checkAchievements();save();const earned=S.achievements.length;modal([el('h2',{},'Estatísticas da confeitaria'),el('div',{class:'statsgrid'},[
+  el('div',{class:'stat'},[el('b',{},S.served), 'Bolos entregues']),el('div',{class:'stat'},[el('b',{},S.totalEarn+' 🪙'),'Moedas faturadas']),
+  el('div',{class:'stat'},[el('b',{},S.daysPlayed),'Dias concluídos']),el('div',{class:'stat'},[el('b',{},S.lost),'Clientes perdidos']),
+  el('div',{class:'stat'},[el('b',{},S.bestDay),'Melhor faturamento diário']),el('div',{class:'stat'},[el('b',{},earned+'/'+ACH.length),'Conquistas'])]),
+  el('h3',{},'Conquistas'),...ACH.map(([id,n,d])=>el('div',{class:'achievement'+(S.achievements.includes(id)?' done':'')},[el('b',{},(S.achievements.includes(id)?'🏆 ':'🔒 ')+n),el('div',{class:'mute'},d)]))],[['Fechar','green']]);}
+ function talk(i){const c=D.spots[i];if(!c||c.talked)return;c.talked=true;c.pat=Math.min(c.max,c.pat+7);const w=CAST[c.who];modal([el('h3',{},w.n),el('div',{class:'say'},[portrait(c.who),el('div',{class:'bub'},w.say||'Que bom passar por aqui! Adorei a confeitaria.')]),el('p',{class:'mute'},'A conversa deixou o cliente mais paciente (+7 segundos).')],[['Legal!','green',()=>{save();render()}]]);}
+
+ /* ===== clientes ===== */
+ function genOrder(){const o={};KEYS.forEach(k=>{const p=rnd(unlocked(k)),r=Math.random();o[k]=S.day>=4&&r<.15?{t:'any'}:S.day>=6&&r<.28?{t:'not',id:p.id}:{t:'is',id:p.id};});
  if(KEYS.filter(k=>o[k].t==='is').length<2)o.base={t:'is',id:rnd(unlocked('base')).id},o.fill={t:'is',id:rnd(unlocked('fill')).id};return o;}
 function spawn(){const free=D.spots.map((c,i)=>c?-1:i).filter(i=>i>=0);if(!free.length)return;
  const here=D.spots.filter(Boolean).map(c=>c.who),pool=Object.keys(CAST).filter(k=>CAST[k].day<=S.day&&!here.includes(k));if(!pool.length)return;
@@ -203,20 +216,20 @@ function score(c,p,byGab){const w=CAST[c.who];let n=0;KEYS.forEach(k=>{const q=c
  else if(n===3){g=Math.round(30*(1+.15*S.up.vit));c.mood='happy';m='Quase certo… +'+g+' 🪙';}
  else{g=n*6;r=-.3;c.mood='mad';m='Errou o pedido… +'+g+' 🪙';}
  if(r<0&&w.tr==='critico')r*=1.7;
- S.coins+=g;D.earn+=g;D.served++;S.served++;S.rep=clamp(S.rep+r,0,5);
+ S.coins+=g;D.earn+=g;D.served++;S.served++;S.totalEarn=(S.totalEarn||0)+g;S.rep=clamp(S.rep+r,0,5);checkAchievements();save();
  c.leaving=1.8;c.coming=false;toast(w.n+': '+m);checkRep();}
 function checkRep(){if(S.rep<=.05)lose('A reputação zerou e a loja ficou vazia.');}
 function lose(t){D.over=true;modal([el('h2',{},'Não deu dessa vez'),el('p',{},t),el('p',{class:'mute'},'Suas melhorias continuam como estavam no começo do dia.')],[['Menu','soft',title],['Repetir o dia','green',()=>{S=JSON.parse(snap);S.rep=Math.max(S.rep,2.5);startDay()}]]);}
 let tt;function toast(m){$('#toast')?.remove();document.body.append(el('div',{id:'toast'},m));clearTimeout(tt);tt=setTimeout(()=>$('#toast')?.remove(),2200);}
 
 /* ===== lógica ===== */
-function step(dt){if(!D||paused||D.over)return;D.t+=dt;let dirty=false;
+function step(dt){if(!D||paused||D.over)return;D.t+=dt;let dirty=false;D.saveTick=(D.saveTick||0)+dt;if(D.saveTick>=2){D.saveTick=0;save();}
  D.next-=dt;if(D.next<=0&&D.t<DAYLEN-15){D.next=Math.max(6,13-S.day*.35)*(1.35-S.rep*.08)*(S.up.placa?.85:1);spawn();}
  D.oven.forEach(s=>{if(!s)return;s.t+=dt;if(s.st==='bake'&&s.t>=bakeT()){s.st='ready';s.t=0;dirty=true}else if(s.st==='ready'&&s.t>=9){s.st='burnt';dirty=true}});
  D.spots.forEach((c,i)=>{if(!c)return;const tx=spotX(i);
   if(c.leaving){c.leaving-=dt;if(c.leaving<=0){D.spots[i]=null;dirty=true}return;}
   if(c.x<tx){c.x=Math.min(tx,c.x+260*dt);return;}
-  if(!c.coming){c.pat-=dt;if(c.pat<=0){c.leaving=1.2;c.mood='mad';D.lost++;S.rep=clamp(S.rep-(CAST[c.who].tr==='critico'?.6:.35),0,5);dirty=true;checkRep();}}});
+  if(!c.coming){c.pat-=dt;if(c.pat<=0){c.leaving=1.2;c.mood='mad';D.lost++;S.lost=(S.lost||0)+1;S.rep=clamp(S.rep-(CAST[c.who].tr==='critico'?.6:.35),0,5);dirty=true;checkRep();}}});
  const G=D.gab;if(G.state!=='idle'){const v=(210+90*S.up.gab)*dt,tx=G.state==='go'?spotX(G.i)+55:735,ty=G.state==='go'?455:505;
   const dx=tx-G.x,dy=ty-G.y,d=Math.hypot(dx,dy);
   if(d<=v){G.x=tx;G.y=ty;if(G.state==='go'){const c=G.spot;G.state='back';score(c,G.cake,true);dirty=true}else{G.state='idle';dirty=true}}else{G.x+=dx/d*v;G.y+=dy/d*v;}}
@@ -231,8 +244,9 @@ function endDay(){D.over=true;const day=S.day,rt=rent();
  if(day===7&&S.coins<350)return lose('Faltaram moedas para o banco: você tinha '+S.coins+' de 350.');
  let note='Aluguel: −'+rt+' 🪙';
  if(S.coins>=rt)S.coins-=rt;else{S.coins=0;S.strikes++;note='Não deu para pagar o aluguel! Aviso do banco.';if(S.strikes>=2)return lose('Dois avisos do banco.');}
+ S.daysPlayed=(S.daysPlayed||0)+1;S.bestDay=Math.max(S.bestDay||0,D.earn);checkAchievements();save();
  const next=()=>{S.day++;save();shop()};
- const sum=()=>modal([el('h2',{},'Fim do dia '+day),el('p',{},'Bolos entregues: '+D.served+' · Vendas: '+D.earn+' 🪙 · Clientes perdidos: '+D.lost),el('p',{},note)],[['Ir à loja de melhorias','green',next]]);
+ const sum=()=>modal([el('h2',{},'Fim do dia '+day),el('p',{},'Bolos entregues: '+D.served+' · Vendas: '+D.earn+' 🪙 · Clientes perdidos: '+D.lost),el('p',{},note),el('p',{class:'mute'},day>=21?'A história terminou! Agora você pode continuar no modo livre, desbloqueando novas receitas e melhorando a confeitaria.':'Seu progresso foi salvo automaticamente.')],[['Ver estatísticas','soft',showStats],['Ir à loja de melhorias','green',next]]);
  const FIN={7:[['vovo','Esse gosto… é o MEU bolo! Você salvou a confeitaria!'],['banco','Hmpf. Tudo pago. Vou embora.'],['ela','Conseguimos!']],
   14:[['vovo','A receita completa está com quem merece.'],['rival','Isso não vai ficar assim. Te vejo no concurso!']],
   21:[['vovo','E a grande campeã é… a Confeitaria do Meu Bem!'],['rival','…Tá bom. O bolo estava ótimo.'],['gab','Eu sabia, meu bem. Eu te amo. Agora vamos comemorar juntos!'],['ela','Também te amo. E amanhã a gente abre de novo.']]};
@@ -244,7 +258,8 @@ function shop(){$('#toast')?.remove();D=null;paused=false;app.innerHTML='';
  const u=el('div',{class:'ups'});
  UPS.forEach(x=>{const [k,n,d,max]=x,l=S.up[k],locked=k==='gab'&&S.day<5,c=price(x);
   u.append(el('div',{class:'up'},[el('div',{},[el('b',{},n+' '+l+'/'+max),el('div',{class:'mute'},locked?'disponível depois do dia 4':d)]),l>=max?el('b',{},'MÁX'):btn(c+' 🪙','sm',()=>{S.coins-=c;S.up[k]++;S.bought++;save();shop();if(k==='gab'&&S.up.gab===1)gabScene();},locked||S.coins<c)]));});
- app.append(el('div',{class:'panel'},[el('h2',{},'Reforma e melhorias'),el('p',{class:'mute'},'Cada compra deixa todas as outras um pouco mais caras.'),u]));
+ app.append(el('div',{class:'panel'},[el('h2',{},'Reforma e melhorias'),el('p',{class:'mute'},'Os preços agora evoluem por nível de cada melhoria, sem encarecer todas as outras compras.'),u]));
+  app.append(el('div',{class:'panel'},[el('h2',{},'Sua jornada'),el('p',{},'Bolos: '+S.served+' · Faturamento: '+S.totalEarn+' 🪙 · Conquistas: '+(S.achievements||[]).length+'/'+ACH.length),btn('Ver estatísticas e conquistas','soft',showStats)]));
  const ids=Object.values(ALL).filter(a=>a.d<=S.day),need=ids.filter(a=>S.stock[a.id]<8),cost=need.reduce((s,a)=>s+(8-S.stock[a.id])*3,0);
  app.append(el('div',{class:'panel'},[el('h2',{},'Despensa'),el('div',{class:'chips'},ids.map(a=>chip(a,false,()=>{if(S.coins>=15){S.coins-=15;S.stock[a.id]+=5;save();shop()}},S.coins<15))),el('p',{class:'mute'},'Toque num ingrediente: +5 por 15 🪙.'),
   btn(cost?'Completar tudo até 8 ('+cost+' 🪙)':'Despensa cheia','soft',()=>{S.coins-=cost;need.forEach(a=>S.stock[a.id]=8);save();shop()},!cost||S.coins<cost)]));
